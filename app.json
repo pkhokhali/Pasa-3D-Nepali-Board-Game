@@ -1,7 +1,8 @@
 {
   "expo": {
     "name": "Pasa",
-    "slug": "pasa",
+    "slug": "pasa-3d-nepali-board-game",
+    "owner": "pkhokhali",
     "version": "1.2.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -27,7 +28,7 @@
     ],
     "extra": {
       "eas": {
-        "projectId": "pasa-game"
+        "projectId": "652e43c8-7878-4303-8821-7f1618524d8c"
       }
     }
   }

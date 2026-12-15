@@ -20,7 +20,8 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#160D08"
       },
-      "softwareKeyboardLayoutMode": "pan"
+      "softwareKeyboardLayoutMode": "pan",
+      "runtimeVersion": "1.0.0"
     },
     "plugins": [
       "expo-font",
@@ -29,6 +30,14 @@
     "extra": {
       "eas": {
         "projectId": "652e43c8-7878-4303-8821-7f1618524d8c"
+      }
+    },
+    "updates": {
+      "url": "https://u.expo.dev/652e43c8-7878-4303-8821-7f1618524d8c"
+    },
+    "ios": {
+      "runtimeVersion": {
+        "policy": "appVersion"
       }
     }
   }

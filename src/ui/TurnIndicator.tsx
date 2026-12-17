@@ -1,32 +1,44 @@
 /**
- * TurnIndicator.tsx — Compact Royal Nepali Heritage Top HUD Bar.
- *
- * Shows all active players with their color crest, finished-goti pips,
- * active turn glow, plus quick-access Camera Toggle, Rules, and Menu buttons.
+ * TurnIndicator.tsx — Compact Royal Nepali Top HUD Bar with Settings & Tutorial.
  */
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useGameStore } from '../store/useGameStore';
+import { useSettingsStore } from '../store/useSettingsStore';
 import { THEME } from '../constants/gameConfig';
 
 export const TurnIndicator: React.FC = () => {
   const insets = useSafeAreaInsets();
   const players = useGameStore((s) => s.players);
+  const pawnsPerPlayer = useGameStore((s) => s.pawnsPerPlayer);
   const currentPlayerIndex = useGameStore((s) => s.currentPlayerIndex);
   const cameraMode = useGameStore((s) => s.cameraMode);
   const toggleCameraMode = useGameStore((s) => s.toggleCameraMode);
-  const setShowRules = useGameStore((s) => s.setShowRules);
+  const setShowTutorial = useGameStore((s) => s.setShowTutorial);
+  const setShowSettings = useGameStore((s) => s.setShowSettings);
   const returnToMenu = useGameStore((s) => s.returnToMenu);
 
+  const soundEnabled = useSettingsStore((s) => s.soundEnabled);
+  const musicEnabled = useSettingsStore((s) => s.musicEnabled);
+  const setSoundEnabled = useSettingsStore((s) => s.setSoundEnabled);
+  const setMusicEnabled = useSettingsStore((s) => s.setMusicEnabled);
+  const isAudioOn = soundEnabled || musicEnabled;
+
+  const toggleQuickAudio = () => {
+    const next = !isAudioOn;
+    setSoundEnabled(next);
+    setMusicEnabled(next);
+  };
+
   const activePlayers = players.filter((p) => p.isActive);
+  const pipIndices = Array.from({ length: pawnsPerPlayer }, (_, i) => i);
 
   return (
     <View
-      style={[styles.wrapper, { paddingTop: Math.max(insets.top + 6, 14) }]}
+      style={[styles.wrapper, { paddingTop: Math.max(insets.top + 4, 10) }]}
       pointerEvents="box-none"
     >
-      {/* ── Top Utility Strip ── */}
       <View style={styles.topRow}>
         <TouchableOpacity
           activeOpacity={0.75}
@@ -42,6 +54,13 @@ export const TurnIndicator: React.FC = () => {
           <TouchableOpacity
             activeOpacity={0.75}
             style={styles.iconBtn}
+            onPress={toggleQuickAudio}
+          >
+            <Text style={styles.iconBtnText}>{isAudioOn ? '🔊' : '🔇'}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            activeOpacity={0.75}
+            style={styles.iconBtn}
             onPress={toggleCameraMode}
           >
             <Text style={styles.iconBtnText}>
@@ -51,14 +70,20 @@ export const TurnIndicator: React.FC = () => {
           <TouchableOpacity
             activeOpacity={0.75}
             style={styles.iconBtn}
-            onPress={() => setShowRules(true)}
+            onPress={() => setShowTutorial(true)}
           >
             <Text style={styles.iconBtnText}>?</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            activeOpacity={0.75}
+            style={styles.iconBtn}
+            onPress={() => setShowSettings(true)}
+          >
+            <Text style={styles.iconBtnText}>⚙</Text>
           </TouchableOpacity>
         </View>
       </View>
 
-      {/* ── Compact Player Scorecards ── */}
       <View style={styles.playersRow} pointerEvents="none">
         {activePlayers.map((player) => {
           const isTurn = player.id === currentPlayerIndex;
@@ -87,15 +112,17 @@ export const TurnIndicator: React.FC = () => {
                 </Text>
               </View>
 
-              {/* 4 Goti progress pips */}
               <View style={styles.pipsRow}>
-                {[0, 1, 2, 3].map((idx) => (
+                {pipIndices.map((idx) => (
                   <View
                     key={idx}
                     style={[
                       styles.pip,
                       idx < finishedCount
-                        ? { backgroundColor: THEME.goldBright, borderColor: THEME.goldBright }
+                        ? {
+                            backgroundColor: THEME.goldBright,
+                            borderColor: THEME.goldBright,
+                          }
                         : { borderColor: player.color },
                     ]}
                   />
@@ -115,8 +142,8 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
-    paddingHorizontal: 12,
-    gap: 8,
+    paddingHorizontal: 10,
+    gap: 6,
   },
   topRow: {
     flexDirection: 'row',
@@ -125,21 +152,21 @@ const styles = StyleSheet.create({
   },
   brandTitle: {
     color: THEME.goldBright,
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: '800',
-    letterSpacing: 2,
+    letterSpacing: 1.8,
   },
   rightActions: {
     flexDirection: 'row',
-    gap: 6,
+    gap: 5,
   },
   iconBtn: {
     backgroundColor: THEME.bgCard,
     borderWidth: 1,
     borderColor: THEME.borderGold,
-    paddingHorizontal: 11,
-    paddingVertical: 6,
-    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 9,
   },
   iconBtnText: {
     color: THEME.ivory,
@@ -148,31 +175,31 @@ const styles = StyleSheet.create({
   },
   playersRow: {
     flexDirection: 'row',
-    gap: 6,
+    gap: 5,
   },
   playerChip: {
     flex: 1,
     backgroundColor: THEME.bgCard,
-    borderRadius: 10,
-    paddingVertical: 6,
-    paddingHorizontal: 8,
+    borderRadius: 9,
+    paddingVertical: 5,
+    paddingHorizontal: 7,
     borderWidth: 1.5,
     borderColor: THEME.borderSubtle,
   },
   chipHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    marginBottom: 4,
+    gap: 4,
+    marginBottom: 3,
   },
   crestDot: {
-    width: 9,
-    height: 9,
-    borderRadius: 5,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
   },
   chipName: {
     color: THEME.ivoryMuted,
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '600',
     flex: 1,
   },

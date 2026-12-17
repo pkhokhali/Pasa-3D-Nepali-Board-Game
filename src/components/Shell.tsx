@@ -1,17 +1,15 @@
 /**
- * Shell.tsx — Realistic 3D Cowrie Shell (Kauda) with flattened box collider.
+ * Shell.tsx — Sculpted Pearlescent Cowrie Shell (Kauda) with real impact audio.
  *
  * Orientation convention:
- *   Local +Y = Mouth (flat side with dark toothed slit)
- *   Local -Y = Back (smooth ivory porcelain dome)
- *
- * Uses a CANNON.Box collider so shells tumble naturally and settle flat
- * either mouth-up or mouth-down. Pointer raycasting is disabled so settled
- * shells never block taps on pawns or tiles underneath.
+ *   Local +Y = Flat serrated mouth side (dark recessed slit + ivory teeth ridges)
+ *   Local -Y = Glossy domed ivory-and-amber porcelain back
  */
-import React, { useImperativeHandle, forwardRef, useMemo } from 'react';
+import React, { useImperativeHandle, forwardRef, useMemo, useCallback } from 'react';
+import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { usePhysicsBody } from '../physics/usePhysicsBody';
+import { soundManager } from '../utils/soundManager';
 import {
   SHELL_MASS,
   SHELL_HALF_EXTENTS,
@@ -41,10 +39,51 @@ export interface ShellProps {
 
 const noopRaycast = () => null;
 
+/**
+ * Procedurally sculpts a genuine Monetaria cowrie shell silhouette:
+ *   - Pinched almond/teardrop nose & tail along Z
+ *   - Flattened +Y mouth plane with a subtle central furrow
+ *   - Smooth, rounded pearlescent dome on the -Y back
+ */
+let cachedCowrieGeo: THREE.BufferGeometry | null = null;
+function getCowrieGeometry(): THREE.BufferGeometry {
+  if (cachedCowrieGeo) return cachedCowrieGeo;
+
+  const geo = new THREE.SphereGeometry(1, 22, 16);
+  const pos = geo.attributes.position;
+
+  for (let i = 0; i < pos.count; i++) {
+    let x = pos.getX(i);
+    let y = pos.getY(i);
+    let z = pos.getZ(i);
+
+    // Taper smoothly toward both ends (almond/cowrie profile)
+    const endFactor = 1.0 - 0.24 * z * z;
+    x *= 0.205 * endFactor;
+    z *= 0.285;
+
+    if (y > 0) {
+      // Flatten the mouth (+Y) side and carve a subtle central groove along x≈0
+      const groove = Math.exp(-(x * x) / 0.0028) * 0.022;
+      y = y * 0.068 - groove;
+    } else {
+      // Plump domed porcelain back (-Y)
+      y = y * 0.115;
+    }
+
+    pos.setXYZ(i, x, y, z);
+  }
+
+  geo.computeVertexNormals();
+  cachedCowrieGeo = geo;
+  return geo;
+}
+
+const TEETH_Z_POSITIONS = [-0.15, -0.09, -0.03, 0.03, 0.09, 0.15];
+
 const Shell = React.memo(
   forwardRef<ShellRef, ShellProps>(
     ({ initialPosition, visible, highlightMouthUp = false }, ref) => {
-      // Flattened box collider gives crisp flat landings (mouth-up vs mouth-down)
       const shape = useMemo(
         () =>
           new CANNON.Box(
@@ -57,12 +96,19 @@ const Shell = React.memo(
         [],
       );
 
+      const cowrieGeo = useMemo(() => getCowrieGeometry(), []);
+
+      const handleImpact = useCallback((impactSpeed: number) => {
+        soundManager.playCowrieClack(impactSpeed);
+      }, []);
+
       const physics = usePhysicsBody({
         shape,
         mass: SHELL_MASS,
         position: initialPosition,
         linearDamping: SHELL_LINEAR_DAMPING,
         angularDamping: SHELL_ANGULAR_DAMPING,
+        onImpact: handleImpact,
       });
 
       useImperativeHandle(
@@ -79,43 +125,50 @@ const Shell = React.memo(
 
       return (
         <group ref={physics.groupRef} visible={visible}>
-          {/* Main ivory cowrie body */}
-          <mesh scale={[0.165, 0.072, 0.23]} raycast={noopRaycast} castShadow>
-            <sphereGeometry args={[1, 14, 10]} />
+          {/* Sculpted pearlescent ivory cowrie body */}
+          <mesh geometry={cowrieGeo} raycast={noopRaycast} castShadow>
             <meshStandardMaterial
-              color={highlightMouthUp ? '#FFF6DF' : '#EFE3C8'}
-              roughness={0.28}
-              metalness={0.08}
-              emissive={highlightMouthUp ? '#D4A138' : '#000000'}
-              emissiveIntensity={highlightMouthUp ? 0.25 : 0}
+              color={highlightMouthUp ? '#FFF9EA' : '#F4E9D2'}
+              roughness={0.16}
+              metalness={0.1}
+              emissive={highlightMouthUp ? '#E6B84C' : '#000000'}
+              emissiveIntensity={highlightMouthUp ? 0.28 : 0}
             />
           </mesh>
 
-          {/* Warm caramel back-ridge band on the -Y dome side */}
+          {/* Warm golden-amber natural shell crown band on the domed back (-Y) */}
           <mesh
-            position={[0, -0.055, 0]}
-            scale={[0.09, 0.024, 0.16]}
+            position={[0, -0.095, 0]}
+            scale={[0.12, 0.025, 0.19]}
             raycast={noopRaycast}
           >
+            <sphereGeometry args={[1, 12, 8]} />
+            <meshStandardMaterial
+              color="#D4AE6E"
+              roughness={0.22}
+              metalness={0.08}
+            />
+          </mesh>
+
+          {/* Recessed curved dark-espresso cowrie mouth slit (+Y) */}
+          <mesh position={[0, 0.056, 0]} scale={[0.032, 0.015, 0.21]} raycast={noopRaycast}>
             <sphereGeometry args={[1, 10, 8]} />
-            <meshStandardMaterial color="#C9A875" roughness={0.4} metalness={0.05} />
+            <meshStandardMaterial color="#231007" roughness={0.9} metalness={0.02} />
           </mesh>
 
-          {/* Dark cowrie "mouth" slit on the +Y side (instantly readable!) */}
-          <mesh position={[0, 0.064, 0]} raycast={noopRaycast}>
-            <boxGeometry args={[0.048, 0.016, 0.30]} />
-            <meshStandardMaterial color="#2D160B" roughness={0.85} metalness={0.05} />
-          </mesh>
-
-          {/* Raised ivory lip ridges flanking the mouth */}
-          <mesh position={[-0.048, 0.06, 0]} raycast={noopRaycast}>
-            <boxGeometry args={[0.032, 0.014, 0.26]} />
-            <meshStandardMaterial color="#DFC9A1" roughness={0.35} />
-          </mesh>
-          <mesh position={[0.048, 0.06, 0]} raycast={noopRaycast}>
-            <boxGeometry args={[0.032, 0.014, 0.26]} />
-            <meshStandardMaterial color="#DFC9A1" roughness={0.35} />
-          </mesh>
+          {/* Fine serrated ivory "teeth" ridges flanking the cowrie mouth */}
+          {TEETH_Z_POSITIONS.map((zPos, i) => (
+            <group key={i} position={[0, 0.062, zPos]}>
+              <mesh position={[-0.042, 0, 0]} raycast={noopRaycast}>
+                <boxGeometry args={[0.038, 0.012, 0.022]} />
+                <meshStandardMaterial color="#E7D4B1" roughness={0.25} />
+              </mesh>
+              <mesh position={[0.042, 0, 0]} raycast={noopRaycast}>
+                <boxGeometry args={[0.038, 0.012, 0.022]} />
+                <meshStandardMaterial color="#E7D4B1" roughness={0.25} />
+              </mesh>
+            </group>
+          ))}
         </group>
       );
     },

@@ -1,12 +1,5 @@
 /**
  * Board.tsx — Carved walnut & aged-brass Nepali Pasa cross-board.
- *
- * Renders:
- *   - Warm 3-point lighting & deep mahogany table plane
- *   - Cross-shaped walnut board with raised brass border rails
- *   - Layered Charkoni (center temple lotus hub)
- *   - 4 diagonal Home Yards with player-colored trim and 4 recessed goti plinths
- *   - All 96 arm tiles with interactive destination highlights
  */
 import React, { useMemo, useCallback } from 'react';
 import { useGameStore } from '../store/useGameStore';
@@ -29,10 +22,10 @@ import { GamePhase, PawnId } from '../types/game';
 import Tile from './Tile';
 
 const YARD_SLOT_OFFSETS: ReadonlyArray<[number, number]> = [
-  [-0.32, -0.32],
-  [0.32, -0.32],
-  [-0.32, 0.32],
-  [0.32, 0.32],
+  [-0.34, -0.34],
+  [0.34, -0.34],
+  [-0.34, 0.34],
+  [0.34, 0.34],
 ];
 
 const Board: React.FC = React.memo(() => {
@@ -40,6 +33,7 @@ const Board: React.FC = React.memo(() => {
   const phase = useGameStore((s) => s.phase);
   const currentPlayerIndex = useGameStore((s) => s.currentPlayerIndex);
   const players = useGameStore((s) => s.players);
+  const pawnsPerPlayer = useGameStore((s) => s.pawnsPerPlayer);
   const lastRoll = useGameStore((s) => s.lastRoll);
   const getValidMoves = useGameStore((s) => s.getValidMoves);
   const selectPawn = useGameStore((s) => s.selectPawn);
@@ -51,11 +45,10 @@ const Board: React.FC = React.memo(() => {
     !currentPlayer.isAI;
 
   /**
-   * Map highlighted destination tileIndex → pawnId so tapping a glowing tile
-   * moves the pawn that lands there.
+   * Map highlighted destination tileIndex → { pawnId, isCapture }
    */
-  const destinationTileToPawn = useMemo(() => {
-    const map = new Map<number, PawnId>();
+  const destinationMeta = useMemo(() => {
+    const map = new Map<number, { pawnId: PawnId; isCapture: boolean }>();
     if (!isHumanSelecting || !lastRoll) return map;
 
     const validPawnIds = getValidMoves();
@@ -69,78 +62,107 @@ const Board: React.FC = React.memo(() => {
           : pawn.pathIndex + lastRoll.steps;
 
       const tileIdx = getTileAtPathIndex(currentPlayerIndex, newPathIndex);
-      if (tileIdx >= 0 && !map.has(tileIdx)) {
-        map.set(tileIdx, pawnId);
+      if (tileIdx < 0) continue;
+
+      const tile = tiles[tileIdx];
+      const isCapture = Boolean(
+        tile &&
+          !tile.isSafeZone &&
+          tile.occupants.some(
+            (occId) => !currentPlayer.pawns.some((pw) => pw.id === occId),
+          ),
+      );
+
+      if (!map.has(tileIdx) || isCapture) {
+        map.set(tileIdx, { pawnId, isCapture });
       }
     }
     return map;
-  }, [isHumanSelecting, lastRoll, currentPlayerIndex, currentPlayer, getValidMoves]);
+  }, [
+    isHumanSelecting,
+    lastRoll,
+    currentPlayerIndex,
+    currentPlayer,
+    tiles,
+    getValidMoves,
+  ]);
 
   const handleTilePress = useCallback(
     (tileIdx: number) => {
-      const pawnId = destinationTileToPawn.get(tileIdx);
-      if (pawnId) {
-        selectPawn(pawnId);
+      const info = destinationMeta.get(tileIdx);
+      if (info) {
+        selectPawn(info.pawnId);
       }
     },
-    [destinationTileToPawn, selectPawn],
+    [destinationMeta, selectPawn],
   );
 
-  // Full span of each cross arm from center: (ARM_ROWS + 1.5) * TILE_STEP = 4.75
-  const crossLength = (ARM_ROWS + 1.6) * TILE_STEP * 2; // 9.6
-  const crossWidth = TILE_STEP * 3.32; // 1.66
-  const trimHeight = 0.08;
-
-  const charkoniHighlighted = destinationTileToPawn.has(96);
+  const crossLength = (ARM_ROWS + 1.55) * TILE_STEP * 2;
+  const crossWidth = TILE_STEP * 3.30;
+  const trimHeight = 0.085;
+  const charkoniHighlighted = destinationMeta.has(96);
 
   return (
     <group>
-      {/* ── Warm Temple Lighting ── */}
-      <ambientLight intensity={AMBIENT_INTENSITY} color="#FFF3E0" />
+      {/* ── Bright Sunlit Courtyard Lighting ── */}
+      <ambientLight intensity={AMBIENT_INTENSITY} color="#FFF8EB" />
+      <hemisphereLight args={['#FFF6E5', '#8C5A3C', 0.85]} />
       <directionalLight
         position={SUN_POSITION}
         intensity={SUN_INTENSITY}
-        color="#FFF7E6"
+        color="#FFF9ED"
         castShadow
         shadow-mapSize-width={512}
         shadow-mapSize-height={512}
       />
-      <pointLight position={[-5, 5, -5]} intensity={0.45} color="#FFD7A3" />
-      <pointLight position={[5, 5, 5]} intensity={0.45} color="#FFE2B8" />
+      <pointLight position={[-5, 6, -5]} intensity={0.55} color="#FFE4B5" />
+      <pointLight position={[5, 6, 5]} intensity={0.55} color="#FFE8C2" />
 
-      {/* ── Deep Mahogany Table Surface ── */}
+      {/* ── Warm Sunlit Sandalwood Tabletop ── */}
       <mesh
-        position={[0, -0.14, 0]}
+        position={[0, -0.15, 0]}
         rotation={[-Math.PI / 2, 0, 0]}
         receiveShadow
       >
-        <planeGeometry args={[26, 26]} />
-        <meshStandardMaterial color="#180E09" roughness={0.95} metalness={0.04} />
+        <planeGeometry args={[30, 30]} />
+        <meshStandardMaterial color="#593825" roughness={0.88} metalness={0.05} />
+      </mesh>
+
+      {/* ── Woven Nepali Dhaka Crimson & Gold Decorative Mat Under Board ── */}
+      <mesh position={[0, -0.135, 0]} receiveShadow>
+        <boxGeometry args={[10.1, 0.02, 10.1]} />
+        <meshStandardMaterial color="#7A1F1F" roughness={0.92} metalness={0.04} />
+      </mesh>
+      <mesh position={[0, -0.128, 0]}>
+        <boxGeometry args={[9.75, 0.015, 9.75]} />
+        <meshStandardMaterial color={THEME.gold} roughness={0.55} metalness={0.45} />
+      </mesh>
+      <mesh position={[0, -0.122, 0]}>
+        <boxGeometry args={[9.45, 0.014, 9.45]} />
+        <meshStandardMaterial color="#4A2B1A" roughness={0.88} metalness={0.05} />
       </mesh>
 
       {/* ── Carved Dark-Walnut Cross Board Base ── */}
-      {/* Vertical (North–South) cross slab */}
       <mesh position={[0, -0.05, 0]} receiveShadow>
-        <boxGeometry args={[crossWidth, 0.11, crossLength]} />
-        <meshStandardMaterial color={BOARD_COLOR} roughness={0.82} metalness={0.08} />
+        <boxGeometry args={[crossWidth, 0.12, crossLength]} />
+        <meshStandardMaterial color={BOARD_COLOR} roughness={0.8} metalness={0.08} />
       </mesh>
-      {/* Horizontal (East–West) cross slab */}
       <mesh position={[0, -0.05, 0]} receiveShadow>
-        <boxGeometry args={[crossLength, 0.11, crossWidth]} />
-        <meshStandardMaterial color={BOARD_COLOR} roughness={0.82} metalness={0.08} />
+        <boxGeometry args={[crossLength, 0.12, crossWidth]} />
+        <meshStandardMaterial color={BOARD_COLOR} roughness={0.8} metalness={0.08} />
       </mesh>
 
-      {/* ── Aged-Brass Trim Frame Around the Cross ── */}
+      {/* ── Aged-Brass Trim Frame ── */}
       <mesh position={[0, -0.075, 0]}>
         <boxGeometry args={[crossWidth + 0.14, trimHeight, crossLength + 0.14]} />
-        <meshStandardMaterial color={THEME.brass} roughness={0.38} metalness={0.62} />
+        <meshStandardMaterial color={THEME.brass} roughness={0.35} metalness={0.65} />
       </mesh>
       <mesh position={[0, -0.075, 0]}>
         <boxGeometry args={[crossLength + 0.14, trimHeight, crossWidth + 0.14]} />
-        <meshStandardMaterial color={THEME.brass} roughness={0.38} metalness={0.62} />
+        <meshStandardMaterial color={THEME.brass} roughness={0.35} metalness={0.65} />
       </mesh>
 
-      {/* ── Charkoni Center Hub (Layered Temple Lotus) ── */}
+      {/* ── Charkoni Center Hub ── */}
       <group
         position={[0, 0.02, 0]}
         onPointerDown={(e) => {
@@ -149,43 +171,27 @@ const Board: React.FC = React.memo(() => {
           handleTilePress(96);
         }}
       >
-        {/* Outer brass plinth */}
         <mesh position={[0, 0.01, 0]}>
-          <boxGeometry args={[1.44, 0.09, 1.44]} />
+          <boxGeometry args={[1.46, 0.09, 1.46]} />
           <meshStandardMaterial
             color={THEME.brass}
-            roughness={0.35}
-            metalness={0.62}
+            roughness={0.34}
+            metalness={0.64}
             emissive={charkoniHighlighted ? THEME.goldBright : '#000000'}
-            emissiveIntensity={charkoniHighlighted ? 0.5 : 0}
+            emissiveIntensity={charkoniHighlighted ? 0.55 : 0}
           />
         </mesh>
-        {/* Deep crimson octagonal inner sanctuary */}
-        <mesh position={[0, 0.045, 0]}>
-          <cylinderGeometry args={[0.62, 0.66, 0.07, 8]} />
-          <meshStandardMaterial
-            color={CHARKONI_COLOR}
-            roughness={0.55}
-            metalness={0.22}
-          />
+        <mesh position={[0, 0.048, 0]}>
+          <cylinderGeometry args={[0.63, 0.67, 0.075, 8]} />
+          <meshStandardMaterial color={CHARKONI_COLOR} roughness={0.52} metalness={0.22} />
         </mesh>
-        {/* Golden mandala inner ring */}
-        <mesh position={[0, 0.084, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-          <ringGeometry args={[0.28, 0.42, 8]} />
-          <meshStandardMaterial
-            color={THEME.gold}
-            roughness={0.32}
-            metalness={0.7}
-          />
+        <mesh position={[0, 0.088, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+          <ringGeometry args={[0.29, 0.43, 8]} />
+          <meshStandardMaterial color={THEME.gold} roughness={0.3} metalness={0.72} />
         </mesh>
-        {/* Center gold emblem */}
-        <mesh position={[0, 0.088, 0]}>
-          <cylinderGeometry args={[0.16, 0.19, 0.025, 8]} />
-          <meshStandardMaterial
-            color={THEME.goldBright}
-            roughness={0.28}
-            metalness={0.75}
-          />
+        <mesh position={[0, 0.092, 0]}>
+          <cylinderGeometry args={[0.17, 0.2, 0.026, 8]} />
+          <meshStandardMaterial color={THEME.goldBright} roughness={0.26} metalness={0.76} />
         </mesh>
       </group>
 
@@ -193,8 +199,7 @@ const Board: React.FC = React.memo(() => {
       {HOME_YARD_CENTERS.map((center, playerIdx) => {
         const player = players[playerIdx];
         const isActiveSeat = player?.isActive ?? true;
-        const isCurrentTurn =
-          playerIdx === currentPlayerIndex && isActiveSeat;
+        const isCurrentTurn = playerIdx === currentPlayerIndex && isActiveSeat;
         const playerColor = PLAYER_COLORS[playerIdx];
 
         return (
@@ -203,38 +208,27 @@ const Board: React.FC = React.memo(() => {
             position={[center[0], -0.02, center[2]]}
             visible={isActiveSeat}
           >
-            {/* Outer brass/player-colored frame */}
             <mesh position={[0, -0.02, 0]}>
-              <boxGeometry args={[1.56, 0.08, 1.56]} />
+              <boxGeometry args={[1.64, 0.085, 1.64]} />
               <meshStandardMaterial
                 color={isCurrentTurn ? THEME.goldBright : playerColor}
-                roughness={0.42}
-                metalness={isCurrentTurn ? 0.65 : 0.3}
+                roughness={0.38}
+                metalness={isCurrentTurn ? 0.68 : 0.32}
                 emissive={isCurrentTurn ? playerColor : '#000000'}
-                emissiveIntensity={isCurrentTurn ? 0.35 : 0}
+                emissiveIntensity={isCurrentTurn ? 0.38 : 0}
               />
             </mesh>
-            {/* Dark carved inner pad */}
             <mesh position={[0, 0.015, 0]} receiveShadow>
-              <boxGeometry args={[1.38, 0.07, 1.38]} />
-              <meshStandardMaterial
-                color="#26140D"
-                roughness={0.8}
-                metalness={0.1}
-              />
+              <boxGeometry args={[1.44, 0.075, 1.44]} />
+              <meshStandardMaterial color="#EAD7B7" roughness={0.68} metalness={0.06} />
             </mesh>
-            {/* 4 circular resting plinths for the player's gotis */}
-            {YARD_SLOT_OFFSETS.map((off, slotIdx) => (
+            {YARD_SLOT_OFFSETS.slice(0, pawnsPerPlayer).map((off, slotIdx) => (
               <mesh
                 key={`slot-${playerIdx}-${slotIdx}`}
-                position={[off[0], 0.055, off[1]]}
+                position={[off[0], 0.058, off[1]]}
               >
-                <cylinderGeometry args={[0.17, 0.19, 0.02, 16]} />
-                <meshStandardMaterial
-                  color={playerColor}
-                  roughness={0.5}
-                  metalness={0.3}
-                />
+                <cylinderGeometry args={[0.20, 0.22, 0.022, 16]} />
+                <meshStandardMaterial color={playerColor} roughness={0.48} metalness={0.32} />
               </mesh>
             ))}
           </group>
@@ -244,7 +238,7 @@ const Board: React.FC = React.memo(() => {
       {/* ── 96 Arm Tiles ── */}
       {tiles.map((tile) => {
         if (tile.nodeIndex === 96) return null;
-        const isHighlighted = destinationTileToPawn.has(tile.nodeIndex);
+        const dest = destinationMeta.get(tile.nodeIndex);
 
         return (
           <Tile
@@ -254,7 +248,8 @@ const Board: React.FC = React.memo(() => {
             armIndex={tile.armIndex}
             isHomeColumn={tile.isHomeColumn}
             isSafeZone={tile.isSafeZone}
-            isHighlighted={isHighlighted}
+            isHighlighted={Boolean(dest)}
+            isCaptureTarget={Boolean(dest?.isCapture)}
             onPress={() => handleTilePress(tile.nodeIndex)}
           />
         );

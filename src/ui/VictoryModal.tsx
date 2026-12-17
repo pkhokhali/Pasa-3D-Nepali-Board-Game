@@ -1,5 +1,5 @@
 /**
- * VictoryModal.tsx — Royal Gold celebration screen when a player finishes all 4 Gotis.
+ * VictoryModal.tsx — Royal Gold celebration screen with match highlights.
  */
 import React from 'react';
 import { Modal, View, Text, StyleSheet, TouchableOpacity } from 'react-native';
@@ -11,6 +11,7 @@ export const VictoryModal: React.FC = () => {
   const winner = useGameStore((s) => s.winner);
   const players = useGameStore((s) => s.players);
   const turnNumber = useGameStore((s) => s.turnNumber);
+  const stats = useGameStore((s) => s.stats);
   const resetGame = useGameStore((s) => s.resetGame);
   const returnToMenu = useGameStore((s) => s.returnToMenu);
   const resetThrowStore = useThrowStore((s) => s.resetThrowStore);
@@ -34,9 +35,21 @@ export const VictoryModal: React.FC = () => {
             />
             <Text style={styles.winnerName}>{winningPlayer.name} Wins!</Text>
           </View>
-          <Text style={styles.subtitle}>
-            All 4 Gotis reached Charkoni in {turnNumber} turns.
-          </Text>
+
+          <View style={styles.statsRow}>
+            <View style={styles.statBox}>
+              <Text style={styles.statValue}>{turnNumber}</Text>
+              <Text style={styles.statLabel}>Turns</Text>
+            </View>
+            <View style={styles.statBox}>
+              <Text style={styles.statValue}>{stats.captures}</Text>
+              <Text style={styles.statLabel}>Captures</Text>
+            </View>
+            <View style={styles.statBox}>
+              <Text style={styles.statValue}>{stats.paus + stats.chhakkas}</Text>
+              <Text style={styles.statLabel}>Pau/Chhakka</Text>
+            </View>
+          </View>
 
           <TouchableOpacity
             activeOpacity={0.85}
@@ -68,7 +81,7 @@ export const VictoryModal: React.FC = () => {
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.78)',
+    backgroundColor: 'rgba(0, 0, 0, 0.8)',
     justifyContent: 'center',
     alignItems: 'center',
     padding: 24,
@@ -98,7 +111,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    marginBottom: 8,
+    marginBottom: 16,
   },
   winnerDot: {
     width: 16,
@@ -112,11 +125,31 @@ const styles = StyleSheet.create({
     fontSize: 22,
     fontWeight: '800',
   },
-  subtitle: {
+  statsRow: {
+    flexDirection: 'row',
+    width: '100%',
+    gap: 8,
+    marginBottom: 20,
+  },
+  statBox: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.28)',
+    borderRadius: 12,
+    paddingVertical: 10,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: THEME.borderSubtle,
+  },
+  statValue: {
+    color: THEME.goldBright,
+    fontSize: 18,
+    fontWeight: '800',
+  },
+  statLabel: {
     color: THEME.ivoryMuted,
-    fontSize: 13,
-    textAlign: 'center',
-    marginBottom: 22,
+    fontSize: 10,
+    fontWeight: '600',
+    marginTop: 2,
   },
   primaryBtn: {
     width: '100%',

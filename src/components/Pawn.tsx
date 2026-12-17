@@ -1,8 +1,5 @@
 /**
- * Pawn.tsx — Carved Nepali Goti with step-by-step tile hopping & selection glow.
- *
- * Uses a lightweight useFrame animation loop for smooth 60 FPS parabolic hops
- * along every tile of PLAYER_PATHS[playerId], calling completeMove() on landing.
+ * Pawn.tsx — Bold, Easy-to-Tap Carved Nepali Goti with hop audio & enlarged touch hitbox.
  */
 import React, { useRef, useMemo, useEffect } from 'react';
 import { useFrame } from '@react-three/fiber/native';
@@ -17,6 +14,8 @@ import {
 } from '../constants/gameConfig';
 import { getPawnWorldPosition } from '../constants/boardLayout';
 import { useGameStore } from '../store/useGameStore';
+import { useSettingsStore } from '../store/useSettingsStore';
+import { soundManager } from '../utils/soundManager';
 import { GamePhase } from '../types/game';
 
 interface PawnProps {
@@ -35,6 +34,7 @@ interface HopAnimation {
   waypoints: [number, number, number][];
   stepDurationSec: number;
   elapsed: number;
+  lastHopSoundIdx: number;
   completed: boolean;
 }
 
@@ -70,7 +70,6 @@ const Pawn: React.FC<PawnProps> = React.memo(
       [playerId, pawnIndex, pathIndex, isFinished, stackOffset2D],
     );
 
-    // Initialize or snap resting position when not hopping
     useEffect(() => {
       if (groupRef.current && !animRef.current) {
         groupRef.current.position.set(
@@ -81,7 +80,6 @@ const Pawn: React.FC<PawnProps> = React.memo(
       }
     }, [restPosition]);
 
-    // Trigger step-by-step hop sequence when this pawn is the movingPawn
     const isMoving = movingPawn?.pawnId === pawnId;
     useEffect(() => {
       if (!isMoving || !movingPawn) {
@@ -109,13 +107,16 @@ const Pawn: React.FC<PawnProps> = React.memo(
       }
 
       const totalHops = Math.max(1, waypoints.length - 1);
-      const stepMs =
+      const fastMode = useSettingsStore.getState().fastMode;
+      const baseMs =
         totalHops > 10 ? PAWN_FAST_STEP_DURATION_MS : PAWN_STEP_DURATION_MS;
+      const stepMs = fastMode ? baseMs * 0.62 : baseMs;
 
       animRef.current = {
         waypoints,
         stepDurationSec: stepMs / 1000,
         elapsed: 0,
+        lastHopSoundIdx: -1,
         completed: false,
       };
     }, [isMoving, movingPawn, playerId, pawnIndex, stackOffset2D]);
@@ -139,6 +140,12 @@ const Pawn: React.FC<PawnProps> = React.memo(
         const hopIdx = Math.min(Math.floor(rawProgress), totalHops - 1);
         const t = Math.min(rawProgress - hopIdx, 1);
 
+        // Play crisp wooden goti tap once per hop step
+        if (hopIdx !== anim.lastHopSoundIdx) {
+          anim.lastHopSoundIdx = hopIdx;
+          soundManager.playPawnHop(hopIdx);
+        }
+
         const from = anim.waypoints[hopIdx];
         const to = anim.waypoints[hopIdx + 1];
 
@@ -159,17 +166,16 @@ const Pawn: React.FC<PawnProps> = React.memo(
         return;
       }
 
-      // Idle smooth lerp to rest position + gentle bob when movable
       const targetY = isMovable
-        ? restPosition[1] + 0.055 + Math.sin(clock.getElapsedTime() * 5.5) * 0.035
+        ? restPosition[1] + 0.075 + Math.sin(clock.getElapsedTime() * 6) * 0.045
         : restPosition[1];
 
-      group.position.x += (restPosition[0] - group.position.x) * 0.22;
-      group.position.y += (targetY - group.position.y) * 0.22;
-      group.position.z += (restPosition[2] - group.position.z) * 0.22;
+      group.position.x += (restPosition[0] - group.position.x) * 0.24;
+      group.position.y += (targetY - group.position.y) * 0.24;
+      group.position.z += (restPosition[2] - group.position.z) * 0.24;
 
       if (haloRef.current && isMovable) {
-        const s = 1.0 + 0.16 * Math.sin(clock.getElapsedTime() * 6);
+        const s = 1.0 + 0.2 * Math.sin(clock.getElapsedTime() * 6.5);
         haloRef.current.scale.set(s, s, 1);
       }
     });
@@ -179,11 +185,12 @@ const Pawn: React.FC<PawnProps> = React.memo(
       e.stopPropagation();
       const phase = useGameStore.getState().phase;
       if (phase === GamePhase.SELECT_MOVE) {
+        soundManager.playPawnSelect();
         selectPawn(pawnId);
       }
     };
 
-    const scale = isFinished ? 0.82 : 1.0;
+    const scale = isFinished ? 0.78 : isMovable ? 1.15 : 1.0;
 
     return (
       <group
@@ -191,61 +198,73 @@ const Pawn: React.FC<PawnProps> = React.memo(
         scale={[scale, scale, scale]}
         onPointerDown={handlePointerDown}
       >
-        {/* Pulsing golden selection halo beneath movable pawns */}
+        {/* Invisible enlarged thumb-friendly touch hitbox for movable tokens */}
+        {isMovable && (
+          <mesh position={[0, PAWN_HEIGHT * 0.55, 0]} onPointerDown={handlePointerDown}>
+            <cylinderGeometry args={[0.36, 0.36, 0.92, 12]} />
+            <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+          </mesh>
+        )}
+
+        {/* Pulsing golden selection halo beneath movable tokens */}
         {isMovable && (
           <mesh
             ref={haloRef}
-            position={[0, 0.015, 0]}
+            position={[0, 0.018, 0]}
             rotation={[-Math.PI / 2, 0, 0]}
           >
-            <ringGeometry args={[PAWN_RADIUS * 1.15, PAWN_RADIUS * 1.65, 20]} />
+            <ringGeometry args={[PAWN_RADIUS * 1.12, PAWN_RADIUS * 1.62, 22]} />
             <meshBasicMaterial color={THEME.goldBright} />
           </mesh>
         )}
 
-        {/* Brass Base Plinth */}
-        <mesh position={[0, 0.03, 0]} castShadow>
-          <cylinderGeometry args={[PAWN_RADIUS * 0.95, PAWN_RADIUS * 1.08, 0.06, 16]} />
+        {/* Heavy Brass Pedestal Base */}
+        <mesh position={[0, 0.045, 0]} castShadow>
+          <cylinderGeometry
+            args={[PAWN_RADIUS * 0.96, PAWN_RADIUS * 1.12, 0.09, 18]}
+          />
           <meshStandardMaterial
             color={THEME.gold}
-            metalness={0.68}
-            roughness={0.28}
-          />
-        </mesh>
-
-        {/* Carved Lacquer Body (tapered goti silhouette) */}
-        <mesh position={[0, 0.18, 0]} castShadow>
-          <cylinderGeometry
-            args={[PAWN_RADIUS * 0.52, PAWN_RADIUS * 0.9, PAWN_HEIGHT * 0.65, 16]}
-          />
-          <meshStandardMaterial
-            color={color}
-            metalness={0.22}
-            roughness={0.34}
-            emissive={isMovable ? accentColor : '#000000'}
-            emissiveIntensity={isMovable ? 0.3 : 0}
-          />
-        </mesh>
-
-        {/* Gold Neck Collar */}
-        <mesh position={[0, 0.305, 0]}>
-          <cylinderGeometry args={[PAWN_RADIUS * 0.62, PAWN_RADIUS * 0.62, 0.03, 16]} />
-          <meshStandardMaterial
-            color={THEME.goldBright}
-            metalness={0.72}
+            metalness={0.7}
             roughness={0.25}
           />
         </mesh>
 
-        {/* Rounded Crown Finial */}
-        <mesh position={[0, 0.385, 0]} castShadow>
-          <sphereGeometry args={[PAWN_RADIUS * 0.68, 16, 14]} />
+        {/* Sculpted Glossy Lacquer Body */}
+        <mesh position={[0, 0.255, 0]} castShadow>
+          <cylinderGeometry
+            args={[PAWN_RADIUS * 0.54, PAWN_RADIUS * 0.92, PAWN_HEIGHT * 0.62, 18]}
+          />
           <meshStandardMaterial
             color={color}
-            metalness={0.25}
+            metalness={0.22}
             roughness={0.28}
             emissive={isMovable ? accentColor : '#000000'}
-            emissiveIntensity={isMovable ? 0.35 : 0}
+            emissiveIntensity={isMovable ? 0.36 : 0}
+          />
+        </mesh>
+
+        {/* Gold Neck Ring */}
+        <mesh position={[0, 0.435, 0]}>
+          <cylinderGeometry
+            args={[PAWN_RADIUS * 0.66, PAWN_RADIUS * 0.66, 0.042, 18]}
+          />
+          <meshStandardMaterial
+            color={THEME.goldBright}
+            metalness={0.76}
+            roughness={0.22}
+          />
+        </mesh>
+
+        {/* Glossy Rounded Crown Finial */}
+        <mesh position={[0, 0.545, 0]} castShadow>
+          <sphereGeometry args={[PAWN_RADIUS * 0.72, 18, 14]} />
+          <meshStandardMaterial
+            color={color}
+            metalness={0.24}
+            roughness={0.22}
+            emissive={isMovable ? accentColor : '#000000'}
+            emissiveIntensity={isMovable ? 0.4 : 0}
           />
         </mesh>
       </group>

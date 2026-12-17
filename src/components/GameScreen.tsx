@@ -1,5 +1,5 @@
 /**
- * GameScreen.tsx — Main 3D viewport + responsive CameraRig + AI controller + UI HUD.
+ * GameScreen.tsx — Edge-to-edge 3D board + dynamic throw-zoom CameraRig + natural floor-toss shells.
  */
 import React, { Suspense, useRef, useEffect, useMemo } from 'react';
 import { View, StyleSheet } from 'react-native';
@@ -15,32 +15,30 @@ import { ScoreDisplay } from '../ui/ScoreDisplay';
 import { TurnIndicator } from '../ui/TurnIndicator';
 import { ThrowPrompt } from '../ui/ThrowPrompt';
 import { RulesModal } from '../ui/RulesModal';
+import { SettingsModal } from '../ui/SettingsModal';
+import { TutorialModal } from '../ui/TutorialModal';
 import { VictoryModal } from '../ui/VictoryModal';
 import { useGameStore } from '../store/useGameStore';
-import {
-  CAMERA_FOV,
-  SHELL_COUNT,
-  THEME,
-} from '../constants/gameConfig';
-import {
-  getTileAtPathIndex,
-  getStackOffset2D,
-} from '../constants/boardLayout';
+import { useSettingsStore } from '../store/useSettingsStore';
+import { CAMERA_FOV, SHELL_COUNT, THEME } from '../constants/gameConfig';
+import { getTileAtPathIndex, getStackOffset2D } from '../constants/boardLayout';
 import { GamePhase } from '../types/game';
 
-// ─── Shell Spawn Cluster ────────────────────────────────────────────────────
-
-const SHELL_INITIAL_POSITIONS: [number, number, number][] = [
-  [-0.55, 2.2, -0.35],
-  [0.0, 2.35, -0.45],
-  [0.55, 2.2, -0.35],
-  [-0.35, 2.1, 0.15],
-  [0.35, 2.15, 0.15],
-  [-0.15, 2.4, 0.55],
-  [0.25, 2.3, 0.55],
+/**
+ * Visible foreground Fling Tray cluster where all 7 cowries rest on your turn
+ * so players immediately see the cowries and know exactly where to fling!
+ */
+const SHELL_FLING_TRAY_POSITIONS: [number, number, number][] = [
+  [-0.68, 0.36, 2.72],
+  [-0.22, 0.36, 2.66],
+  [0.24, 0.36, 2.66],
+  [0.68, 0.36, 2.72],
+  [-0.44, 0.36, 3.16],
+  [0.02, 0.36, 3.22],
+  [0.46, 0.36, 3.16],
 ];
 
-// ─── Responsive Camera Rig ──────────────────────────────────────────────────
+// ─── Responsive Edge-to-Edge CameraRig with Dynamic Throw-Zoom ──────────────
 
 const TARGET_POS = new THREE.Vector3();
 const LOOK_AT = new THREE.Vector3();
@@ -48,6 +46,7 @@ const LOOK_AT = new THREE.Vector3();
 const CameraRig: React.FC = () => {
   const { camera, size } = useThree();
   const cameraMode = useGameStore((s) => s.cameraMode);
+  const phase = useGameStore((s) => s.phase);
 
   useFrame(() => {
     const aspect = Math.max(0.35, size.width / Math.max(1, size.height));
@@ -55,28 +54,35 @@ const CameraRig: React.FC = () => {
     const tanHalfV = Math.tan(vFovRad / 2);
     const tanHalfH = tanHalfV * aspect;
 
-    // Fit full 10.6-unit board width & depth comfortably between top/bottom HUD
-    const halfSpan = 5.45;
+    // Tight edge-to-edge framing so the 3D board fills ~95% of phone screen width!
+    const halfSpan = 4.78;
     const distForWidth = halfSpan / tanHalfH;
-    const distForHeight = (halfSpan * 1.18) / tanHalfV;
-    const baseDist = Math.max(distForWidth, distForHeight);
+    const distForHeight = (halfSpan * 1.06) / tanHalfV;
+    let baseDist = Math.max(distForWidth, distForHeight);
 
-    if (cameraMode === 'TOP_DOWN') {
-      TARGET_POS.set(0, baseDist * 1.02, 0.01);
-      LOOK_AT.set(0, 0, 0);
-    } else {
-      TARGET_POS.set(0, baseDist * 0.90, baseDist * 0.44);
-      LOOK_AT.set(0, -0.15, 0.15);
+    // Zoom smoothly closer during cowrie toss & reveal so shells feel big & dramatic!
+    const isThrowFocus =
+      phase === GamePhase.SHELL_THROW || phase === GamePhase.SCORE_CHECK;
+    if (isThrowFocus) {
+      baseDist *= 0.84;
     }
 
-    camera.position.lerp(TARGET_POS, 0.12);
+    if (cameraMode === 'TOP_DOWN') {
+      TARGET_POS.set(0, baseDist * 0.98, 0.01);
+      LOOK_AT.set(0, 0, 0);
+    } else {
+      TARGET_POS.set(0, baseDist * 0.86, baseDist * 0.44);
+      LOOK_AT.set(0, -0.05, 0.08);
+    }
+
+    camera.position.lerp(TARGET_POS, 0.11);
     camera.lookAt(LOOK_AT);
   });
 
   return null;
 };
 
-// ─── Shell Manager (inside Canvas) ──────────────────────────────────────────
+// ─── Shell Manager (Natural Hand-Fling Floor Toss) ──────────────────────────
 
 const ShellManager: React.FC = () => {
   const shellRefs = useRef<(ShellRef | null)[]>(
@@ -86,37 +92,56 @@ const ShellManager: React.FC = () => {
   const phase = useGameStore((s) => s.phase);
   const shells = useGameStore((s) => s.shells);
   const lastRoll = useGameStore((s) => s.lastRoll);
-  const { startSimulation } = usePhysicsWorld();
+  const currentPlayer = useGameStore((s) => s.players[s.currentPlayerIndex]);
+  const winner = useGameStore((s) => s.winner);
+  const { startSimulation, stopSimulation } = usePhysicsWorld();
   const pendingCommand = useThrowStore((s) => s.pendingCommand);
   const markLaunched = useThrowStore((s) => s.markLaunched);
+
+  const isHumanReadyToFling =
+    phase === GamePhase.TURN_START &&
+    winner === null &&
+    currentPlayer !== undefined &&
+    !currentPlayer.isAI;
+
+  // Arrange all 7 cowries visibly inside the glowing Fling Tray on human TURN_START!
+  useEffect(() => {
+    if (!isHumanReadyToFling) return;
+    stopSimulation();
+    for (let i = 0; i < SHELL_COUNT; i++) {
+      const ref = shellRefs.current[i];
+      if (!ref) continue;
+      ref.resetPosition(SHELL_FLING_TRAY_POSITIONS[i]);
+    }
+  }, [isHumanReadyToFling, stopSimulation]);
 
   useEffect(() => {
     if (!pendingCommand || phase !== GamePhase.SHELL_THROW) return;
 
     const { throwId, dirX, dirZ, power } = pendingCommand;
 
-    // Launch all 7 cowries synchronously with real linear + angular velocities
     for (let i = 0; i < SHELL_COUNT; i++) {
       const ref = shellRefs.current[i];
       if (!ref) continue;
 
-      const basePos = SHELL_INITIAL_POSITIONS[i];
+      const basePos = SHELL_FLING_TRAY_POSITIONS[i];
       const spawnPos: [number, number, number] = [
-        basePos[0] + (Math.random() - 0.5) * 0.15,
-        basePos[1] + Math.random() * 0.25,
-        basePos[2] + (Math.random() - 0.5) * 0.15,
+        basePos[0] + (Math.random() - 0.5) * 0.14,
+        1.15 + Math.random() * 0.2,
+        2.15 + (Math.random() - 0.5) * 0.25,
       ];
 
+      // Forward-arcing floor toss so shells hit the wooden board, bounce, and skitter!
       const vel: [number, number, number] = [
-        (dirX * 1.6 + (Math.random() - 0.5) * 2.4) * power,
-        (2.4 + Math.random() * 1.6) * power,
-        (dirZ * 1.6 + (Math.random() - 0.5) * 2.4) * power,
+        (dirX * 1.45 + (Math.random() - 0.5) * 1.9) * power,
+        (2.65 + Math.random() * 1.35) * power,
+        (dirZ * 2.65 + (Math.random() - 0.5) * 1.2) * power,
       ];
 
       const angVel: [number, number, number] = [
-        (Math.random() - 0.5) * 24,
+        (Math.random() - 0.5) * 26,
         (Math.random() - 0.5) * 18,
-        (Math.random() - 0.5) * 24,
+        (Math.random() - 0.5) * 26,
       ];
 
       const randEuler: [number, number, number] = [
@@ -133,19 +158,41 @@ const ShellManager: React.FC = () => {
   }, [pendingCommand, phase, startSimulation, markLaunched]);
 
   const showShells =
+    isHumanReadyToFling ||
     phase === GamePhase.SHELL_THROW ||
     phase === GamePhase.SCORE_CHECK ||
     (phase === GamePhase.SELECT_MOVE && lastRoll !== null);
 
   return (
     <>
-      {SHELL_INITIAL_POSITIONS.map((pos, i) => (
+      {/* Glowing Carved Brass Fling Tray visible on human TURN_START */}
+      {isHumanReadyToFling && (
+        <group position={[0, 0.23, 2.92]}>
+          <mesh>
+            <cylinderGeometry args={[1.18, 1.24, 0.06, 28]} />
+            <meshStandardMaterial
+              color="#4A2414"
+              roughness={0.55}
+              metalness={0.2}
+            />
+          </mesh>
+          <mesh position={[0, 0.035, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+            <ringGeometry args={[1.05, 1.22, 28]} />
+            <meshBasicMaterial color={THEME.goldBright} />
+          </mesh>
+        </group>
+      )}
+
+      {SHELL_FLING_TRAY_POSITIONS.map((pos, i) => (
         <Shell
           key={`shell-${i}`}
           index={i}
           initialPosition={pos}
           visible={showShells}
-          highlightMouthUp={Boolean(shells[i]?.settled && shells[i]?.mouthUp)}
+          highlightMouthUp={
+            isHumanReadyToFling ||
+            Boolean(shells[i]?.settled && shells[i]?.mouthUp)
+          }
           ref={(el) => {
             if (shellRefs.current) shellRefs.current[i] = el;
           }}
@@ -157,7 +204,7 @@ const ShellManager: React.FC = () => {
   );
 };
 
-// ─── Pawn Renderer (with cross-player Safe Zone stacking) ───────────────────
+// ─── Pawn Renderer ──────────────────────────────────────────────────────────
 
 const PawnRenderer: React.FC = () => {
   const players = useGameStore((s) => s.players);
@@ -233,12 +280,13 @@ const AITurnController: React.FC = () => {
     if (phase !== GamePhase.TURN_START) return;
     if (!currentPlayer?.isAI) return;
 
+    const delay = useSettingsStore.getState().fastMode ? 350 : 620;
     const timer = setTimeout(() => {
       const dirX = (Math.random() - 0.5) * 0.7;
-      const dirZ = (Math.random() - 0.5) * 0.7;
-      const power = 0.95 + Math.random() * 0.35;
+      const dirZ = -0.95 - Math.random() * 0.45;
+      const power = 0.95 + Math.random() * 0.3;
       triggerThrow(dirX, dirZ, power);
-    }, 650);
+    }, delay);
 
     return () => clearTimeout(timer);
   }, [phase, currentPlayerIndex, currentPlayer?.isAI, winner, turnNumber, triggerThrow]);
@@ -253,14 +301,13 @@ export const GameScreen: React.FC = () => {
     <View style={styles.container}>
       <AITurnController />
 
-      {/* 3D Viewport wrapped in smart swipe handler */}
       <ShellController>
         <Canvas
           style={styles.canvas}
-          camera={{ position: [0, 18, 9], fov: CAMERA_FOV }}
+          camera={{ position: [0, 16, 8], fov: CAMERA_FOV }}
           gl={{ preserveDrawingBuffer: true, alpha: false }}
         >
-          <color attach="background" args={[THEME.bgDeep]} />
+          <color attach="background" args={[THEME.bgCanvas]} />
           <Suspense fallback={null}>
             <CameraRig />
             <PhysicsProvider>
@@ -272,15 +319,15 @@ export const GameScreen: React.FC = () => {
         </Canvas>
       </ShellController>
 
-      {/* Royal Nepali Heritage HUD Overlay */}
       <View style={styles.uiOverlay} pointerEvents="box-none">
         <TurnIndicator />
         <ScoreDisplay />
         <ThrowPrompt />
       </View>
 
-      {/* Modals */}
       <RulesModal />
+      <SettingsModal />
+      <TutorialModal />
       <VictoryModal />
     </View>
   );

@@ -1,8 +1,9 @@
 /**
- * ShellController.tsx — Unified swipe-gesture & button/AI throw dispatcher.
+ * ShellController.tsx — Ultra-responsive fling-to-throw gesture controller.
  *
- * Disabled during SELECT_MOVE so PanGestureHandler NEVER steals taps from
- * 3D pawns or highlighted tiles on Android.
+ * Maps the player's actual finger fling speed & direction directly into
+ * a realistic forward-arc hand toss of the 7 cowries onto the wooden board.
+ * Automatically disabled during SELECT_MOVE so direct token taps work with 100% precision.
  */
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -15,6 +16,7 @@ import { create } from 'zustand';
 import { useGameStore } from '../store/useGameStore';
 import { GamePhase } from '../types/game';
 import { MIN_SWIPE_DISTANCE } from '../constants/gameConfig';
+import { soundManager } from '../utils/soundManager';
 
 export interface ThrowCommand {
   throwId: number;
@@ -24,17 +26,11 @@ export interface ThrowCommand {
 }
 
 interface ThrowStoreState {
-  /** Pending command to be executed by ShellManager inside the Canvas. */
   pendingCommand: ThrowCommand | null;
-  /** ID of the currently airborne/launched throw (prevents frame-0 evaluation). */
   activeThrowId: number;
-  /** Monotonic counter for unique throws. */
   nextThrowId: number;
-  /** Trigger a physics throw from swipe, UI button, or AI turn. */
   triggerThrow: (dirX?: number, dirZ?: number, power?: number) => void;
-  /** Called by ShellManager right after velocities are applied to all 7 shells. */
   markLaunched: (throwId: number) => void;
-  /** Reset active throw tracking on new game / menu. */
   resetThrowStore: () => void;
 }
 
@@ -43,18 +39,20 @@ export const useThrowStore = create<ThrowStoreState>((set, get) => ({
   activeThrowId: 0,
   nextThrowId: 1,
 
-  triggerThrow: (dirX = 0, dirZ = -0.35, power = 1.0) => {
+  triggerThrow: (dirX = 0, dirZ = -1.0, power = 1.05) => {
     const game = useGameStore.getState();
     if (game.phase !== GamePhase.TURN_START || game.winner !== null) return;
+
+    soundManager.playCowrieThrow();
 
     const throwId = get().nextThrowId;
     set({
       nextThrowId: throwId + 1,
       pendingCommand: {
         throwId,
-        dirX: Math.max(-1.5, Math.min(1.5, dirX)),
-        dirZ: Math.max(-1.5, Math.min(1.5, dirZ)),
-        power: Math.max(0.75, Math.min(1.45, power)),
+        dirX: Math.max(-1.6, Math.min(1.6, dirX)),
+        dirZ: Math.max(-1.8, Math.min(1.2, dirZ)),
+        power: Math.max(0.8, Math.min(1.5, power)),
       },
     });
     game.startThrow();
@@ -79,7 +77,7 @@ const ShellController: React.FC<ShellControllerProps> = ({ children }) => {
   const winner = useGameStore((s) => s.winner);
   const triggerThrow = useThrowStore((s) => s.triggerThrow);
 
-  const canSwipeThrow =
+  const canFlingThrow =
     phase === GamePhase.TURN_START &&
     winner === null &&
     currentPlayer !== undefined &&
@@ -87,25 +85,28 @@ const ShellController: React.FC<ShellControllerProps> = ({ children }) => {
 
   const onHandlerStateChange = (event: PanGestureHandlerStateChangeEvent) => {
     if (event.nativeEvent.state !== State.END) return;
-    if (!canSwipeThrow) return;
+    if (!canFlingThrow) return;
 
     const { velocityX, velocityY, translationX, translationY } = event.nativeEvent;
     const distance = Math.hypot(translationX, translationY);
+    const speed = Math.hypot(velocityX, velocityY);
 
-    // Ignore accidental tiny taps
-    if (distance < MIN_SWIPE_DISTANCE) return;
+    // Accept either a deliberate swipe or a crisp flick
+    if (distance < MIN_SWIPE_DISTANCE && speed < 350) return;
 
-    const dirX = velocityX / 1200;
-    const dirZ = velocityY / 1200;
-    const power = 0.85 + Math.min(distance / 320, 0.6);
+    const dirX = Math.max(-1.4, Math.min(1.4, velocityX / 950));
+    // Bias forward (-Z) so upward flings arc gracefully onto the board center
+    const rawZ = velocityY / 950;
+    const dirZ = Math.min(-0.45, Math.max(-1.65, rawZ - 0.35));
+    const power = 0.9 + Math.min((speed / 2200) + (distance / 420), 0.55);
 
     triggerThrow(dirX, dirZ, power);
   };
 
   return (
     <PanGestureHandler
-      enabled={canSwipeThrow}
-      minDist={20}
+      enabled={canFlingThrow}
+      minDist={12}
       onHandlerStateChange={onHandlerStateChange}
     >
       <View style={styles.container}>{children}</View>

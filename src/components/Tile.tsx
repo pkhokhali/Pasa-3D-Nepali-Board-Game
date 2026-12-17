@@ -1,10 +1,5 @@
 /**
- * Tile.tsx — Single carved wooden tile on the Pasa board.
- *
- * Features:
- *   - Home column royal color tinting
- *   - Elevated brass-inlaid Safe Zones (Ghar) with traditional cross motif
- *   - Pulsing golden highlight for valid move destinations with tap support
+ * Tile.tsx — Carved wooden tile with Safe Zone brass X and crimson capture target highlight.
  */
 import React, { useRef } from 'react';
 import { useFrame } from '@react-three/fiber/native';
@@ -17,6 +12,7 @@ import {
   TILE_COLOR,
   TILE_ALT_COLOR,
   TILE_HIGHLIGHT_COLOR,
+  TILE_CAPTURE_COLOR,
   PLAYER_HOME_TILE_COLORS,
   THEME,
 } from '../constants/gameConfig';
@@ -28,6 +24,7 @@ interface TileProps {
   isHomeColumn: boolean;
   isSafeZone: boolean;
   isHighlighted: boolean;
+  isCaptureTarget?: boolean;
   onPress?: () => void;
 }
 
@@ -39,6 +36,7 @@ const Tile: React.FC<TileProps> = React.memo(
     isHomeColumn,
     isSafeZone,
     isHighlighted,
+    isCaptureTarget = false,
     onPress,
   }) => {
     const materialRef = useRef<THREE.MeshStandardMaterial>(null);
@@ -46,7 +44,7 @@ const Tile: React.FC<TileProps> = React.memo(
     useFrame(({ clock }) => {
       if (!materialRef.current) return;
       if (isHighlighted) {
-        const pulse = 0.45 + 0.35 * Math.sin(clock.getElapsedTime() * 6);
+        const pulse = 0.5 + 0.35 * Math.sin(clock.getElapsedTime() * 6.5);
         materialRef.current.emissiveIntensity = pulse;
       } else if (materialRef.current.emissiveIntensity !== 0) {
         materialRef.current.emissiveIntensity = 0;
@@ -61,10 +59,14 @@ const Tile: React.FC<TileProps> = React.memo(
     }
 
     const yPos = position[1] + (isSafeZone ? SAFE_ZONE_ELEVATION : 0);
+    const emissiveHex = isCaptureTarget
+      ? TILE_CAPTURE_COLOR
+      : isHighlighted
+        ? TILE_HIGHLIGHT_COLOR
+        : '#000000';
 
     return (
       <group position={[position[0], yPos, position[2]]}>
-        {/* Main carved tile block */}
         <mesh
           receiveShadow
           onPointerDown={(e) => {
@@ -77,33 +79,49 @@ const Tile: React.FC<TileProps> = React.memo(
           <meshStandardMaterial
             ref={materialRef}
             color={baseColor}
-            roughness={isSafeZone ? 0.45 : 0.78}
-            metalness={isSafeZone ? 0.38 : 0.08}
-            emissive={isHighlighted ? TILE_HIGHLIGHT_COLOR : '#000000'}
+            roughness={isSafeZone ? 0.42 : 0.76}
+            metalness={isSafeZone ? 0.4 : 0.08}
+            emissive={emissiveHex}
             emissiveIntensity={0}
           />
         </mesh>
 
-        {/* Safe Zone (Ghar) traditional brass X / diamond inlay */}
+        {/* Safe Zone (Ghar) crisp crimson-and-gold X inlay */}
         {isSafeZone && (
-          <group position={[0, TILE_HEIGHT / 2 + 0.004, 0]}>
+          <group position={[0, TILE_HEIGHT / 2 + 0.005, 0]}>
             <mesh rotation={[0, Math.PI / 4, 0]}>
-              <boxGeometry args={[TILE_SIZE * 0.72, 0.008, 0.045]} />
+              <boxGeometry args={[TILE_SIZE * 0.74, 0.009, 0.055]} />
               <meshStandardMaterial
-                color={THEME.goldBright}
-                metalness={0.65}
-                roughness={0.28}
+                color="#8E2424"
+                metalness={0.25}
+                roughness={0.35}
               />
             </mesh>
             <mesh rotation={[0, -Math.PI / 4, 0]}>
-              <boxGeometry args={[TILE_SIZE * 0.72, 0.008, 0.045]} />
+              <boxGeometry args={[TILE_SIZE * 0.74, 0.009, 0.055]} />
+              <meshStandardMaterial
+                color="#8E2424"
+                metalness={0.25}
+                roughness={0.35}
+              />
+            </mesh>
+            <mesh position={[0, 0.005, 0]}>
+              <cylinderGeometry args={[0.055, 0.055, 0.008, 8]} />
               <meshStandardMaterial
                 color={THEME.goldBright}
-                metalness={0.65}
-                roughness={0.28}
+                metalness={0.7}
+                roughness={0.24}
               />
             </mesh>
           </group>
+        )}
+
+        {/* Crimson target ring when landing here captures an opponent */}
+        {isHighlighted && isCaptureTarget && (
+          <mesh position={[0, TILE_HEIGHT / 2 + 0.015, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+            <ringGeometry args={[TILE_SIZE * 0.34, TILE_SIZE * 0.46, 20]} />
+            <meshBasicMaterial color={TILE_CAPTURE_COLOR} />
+          </mesh>
         )}
       </group>
     );

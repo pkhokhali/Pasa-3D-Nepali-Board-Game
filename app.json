@@ -3,7 +3,7 @@
     "name": "Pasa",
     "slug": "pasa-3d-nepali-board-game",
     "owner": "pkhokhali",
-    "version": "1.2.1",
+    "version": "2.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -15,7 +15,7 @@
     },
     "android": {
       "package": "com.pasa.game",
-      "versionCode": 4,
+      "versionCode": 7,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#160D08"

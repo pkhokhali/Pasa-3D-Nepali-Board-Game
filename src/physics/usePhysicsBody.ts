@@ -1,5 +1,6 @@
 /**
- * usePhysicsBody.ts — Syncs a cannon-es rigid body with a Three.js Group/Mesh.
+ * usePhysicsBody.ts — Syncs a cannon-es rigid body with a Three.js Group
+ * and fires real collision impact callbacks for synchronized floor-clatter audio.
  */
 import { useEffect, useRef, useMemo, useCallback } from 'react';
 import * as THREE from 'three';
@@ -17,6 +18,7 @@ export interface PhysicsBodyOptions {
   position?: [number, number, number];
   linearDamping?: number;
   angularDamping?: number;
+  onImpact?: (impactSpeed: number) => void;
 }
 
 export interface PhysicsBodyResult {
@@ -38,6 +40,8 @@ export const usePhysicsBody = (options: PhysicsBodyOptions): PhysicsBodyResult =
   const { world, shellMaterial } = usePhysicsWorld();
   const groupRef = useRef<THREE.Group>(null);
   const bodyRef = useRef<CANNON.Body | null>(null);
+  const onImpactRef = useRef(options.onImpact);
+  onImpactRef.current = options.onImpact;
 
   const body = useMemo(() => {
     const newBody = new CANNON.Body({
@@ -69,8 +73,19 @@ export const usePhysicsBody = (options: PhysicsBodyOptions): PhysicsBodyResult =
     bodyRef.current = body;
     if (!world) return;
 
+    const handleCollide = (event: { contact?: CANNON.ContactEquation }) => {
+      if (!onImpactRef.current || !event.contact) return;
+      const speed = Math.abs(event.contact.getImpactVelocityAlongNormal());
+      if (speed > 0.65) {
+        onImpactRef.current(speed);
+      }
+    };
+
+    body.addEventListener('collide', handleCollide);
     world.addBody(body);
+
     return () => {
+      body.removeEventListener('collide', handleCollide);
       world.removeBody(body);
     };
   }, [world, body]);

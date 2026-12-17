@@ -11,14 +11,30 @@ import { GameScreen } from './src/components/GameScreen';
 import { MainMenu } from './src/ui/MainMenu';
 import { AdBanner } from './src/ui/AdBanner';
 import { useGameStore } from './src/store/useGameStore';
+import { useSettingsStore } from './src/store/useSettingsStore';
+import { soundManager } from './src/utils/soundManager';
 import { THEME } from './src/constants/gameConfig';
 
 const splashImage = require('./assets/splash.png');
 
 export default function App() {
   const screen = useGameStore((s) => s.screen);
+  const loadSettings = useSettingsStore((s) => s.loadSettings);
+  const loaded = useSettingsStore((s) => s.loaded);
+  const musicEnabled = useSettingsStore((s) => s.musicEnabled);
   const [showSplash, setShowSplash] = useState(true);
   const splashOpacity = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    loadSettings();
+  }, [loadSettings]);
+
+  // Sync Nepali ambient BGM whenever settings finish loading or musicEnabled toggles
+  useEffect(() => {
+    if (loaded) {
+      soundManager.syncMusic();
+    }
+  }, [loaded, musicEnabled]);
 
   useEffect(() => {
     const holdTimer = setTimeout(() => {

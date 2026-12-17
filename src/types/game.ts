@@ -1,8 +1,6 @@
 /**
- * game.ts — Core type definitions for the Pasa 3D board game.
+ * game.ts — Core type definitions for Pasa 3D v2.0.
  */
-
-// ─── Screen & Mode ──────────────────────────────────────────────────────────
 
 export type AppScreen = 'MENU' | 'PLAYING';
 
@@ -17,43 +15,27 @@ export interface PlayerSeatConfig {
 
 export interface GameModeConfig {
   seats: PlayerSeatConfig[];
+  /** Classic Pasa = 4 gotis per player; Quick Match = 2 gotis per player. */
+  pawnsPerPlayer: 2 | 4;
 }
 
-// ─── Game Phase FSM ─────────────────────────────────────────────────────────
-
 export enum GamePhase {
-  /** Waiting for the current player to initiate a throw. */
   TURN_START = 'TURN_START',
-  /** Shells are in the air — physics simulation is running. */
   SHELL_THROW = 'SHELL_THROW',
-  /** All shells have settled — showing the roll result briefly. */
   SCORE_CHECK = 'SCORE_CHECK',
-  /** Player must choose which pawn to move. */
   SELECT_MOVE = 'SELECT_MOVE',
-  /** The selected pawn is hopping tile-by-tile along the path. */
   EXECUTE_MOVE = 'EXECUTE_MOVE',
-  /** Match over or transitioning turns. */
   NEXT_TURN = 'NEXT_TURN',
 }
 
-// ─── Board ──────────────────────────────────────────────────────────────────
-
 export interface Tile {
-  /** Unique index in the global tile array (0–96). Index 96 = Charkoni centre. */
   nodeIndex: number;
-  /** World-space position [x, y, z] for rendering. */
   position: [number, number, number];
-  /** True if this tile is a safe zone (Ghar) — no captures allowed here. */
   isSafeZone: boolean;
-  /** Arm index (0–3) or -1 for Charkoni. */
   armIndex: number;
-  /** True if this tile belongs to an arm's middle home column. */
   isHomeColumn: boolean;
-  /** Array of PawnIds currently resting on this tile. */
   occupants: string[];
 }
-
-// ─── Players & Pawns ────────────────────────────────────────────────────────
 
 export type PawnId = string;
 
@@ -61,7 +43,6 @@ export interface Pawn {
   id: PawnId;
   playerId: number;
   pawnIndex: number;
-  /** -1 = in Home Yard (off-board), 0..PATH_LENGTH-1 = index in PLAYER_PATHS[playerId]. */
   pathIndex: number;
   isFinished: boolean;
 }
@@ -77,8 +58,6 @@ export interface Player {
   pawns: Pawn[];
 }
 
-// ─── Shells & Roll Result ───────────────────────────────────────────────────
-
 export interface ShellState {
   index: number;
   settled: boolean;
@@ -89,14 +68,11 @@ export type SpecialThrow = 'PAU' | 'CHHAKKA' | null;
 
 export interface RollResult {
   mouthUpCount: number;
-  /** Per-shell outcome (length 7): true = mouth-up, false = mouth-down. */
   shellOutcomes: boolean[];
   steps: number;
   special: SpecialThrow;
   grantsBonus: boolean;
 }
-
-// ─── Movement & Events ──────────────────────────────────────────────────────
 
 export interface MovingPawnState {
   pawnId: PawnId;
@@ -111,17 +87,25 @@ export interface GameEventBanner {
   message: string;
 }
 
-// ─── Zustand Store Shape ────────────────────────────────────────────────────
+export interface MatchStats {
+  captures: number;
+  paus: number;
+  chhakkas: number;
+  bonusStreak: number;
+}
 
 export interface GameState {
-  // Navigation & UI preferences
+  // Navigation & modals
   screen: AppScreen;
   cameraMode: CameraViewMode;
   showRules: boolean;
+  showSettings: boolean;
+  showTutorial: boolean;
 
   // Core FSM state
   phase: GamePhase;
   players: Player[];
+  pawnsPerPlayer: 2 | 4;
   currentPlayerIndex: number;
   tiles: Tile[];
   shells: ShellState[];
@@ -132,14 +116,17 @@ export interface GameState {
   movingPawn: MovingPawnState | null;
   lastEvent: GameEventBanner | null;
   turnNumber: number;
+  stats: MatchStats;
 
-  // Navigation & UI actions
+  // Actions
   startNewGame: (config: GameModeConfig) => void;
   returnToMenu: () => void;
   toggleCameraMode: () => void;
+  setCameraMode: (mode: CameraViewMode) => void;
   setShowRules: (show: boolean) => void;
+  setShowSettings: (show: boolean) => void;
+  setShowTutorial: (show: boolean) => void;
 
-  // Gameplay actions
   startThrow: () => void;
   setRollResult: (mouthUpCount: number, shellOutcomes?: boolean[]) => void;
   selectPawn: (pawnId: PawnId) => void;
